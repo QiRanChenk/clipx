@@ -1,6 +1,6 @@
 [package]
 name = "clipx"
-version = "1.0.2"
+version = "1.0.3"
 edition = "2024"
 description = "Fast native clipboard history manager"
 license = "MIT"

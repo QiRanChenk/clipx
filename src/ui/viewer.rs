@@ -322,10 +322,6 @@ impl Viewer {
                 }
                 cx.notify();
             }))
-            .on_pinch(cx.listener(|this, ev: &PinchEvent, window, cx| {
-                this.zoom_by(1.0 + ev.delta, Some(ev.position), window);
-                cx.notify();
-            }))
             .child(
                 div()
                     .absolute()
@@ -436,9 +432,31 @@ impl Render for Viewer {
             })))
             .child(icon_button(&p, "v-close", "icons/x.svg", None).on_click(|_, _, cx| cx.defer(|cx| app::close_viewer(true, cx))));
 
+        // Pinch is taken at window level: gpui's per-element pinch needs a hover state that
+        // only exists after the mouse moved, and the viewer opens under a still cursor.
+        let weak = cx.entity().downgrade();
+        let pinch = canvas(
+            |_, _, _| (),
+            move |_, _, window, _| {
+                window.on_mouse_event(move |ev: &PinchEvent, phase, window, cx| {
+                    if phase == DispatchPhase::Bubble {
+                        let _ = weak.update(cx, |this, cx| {
+                            if this.is_image() {
+                                this.zoom_by(1.0 + ev.delta, Some(ev.position), window);
+                                cx.notify();
+                            }
+                        });
+                    }
+                });
+            },
+        )
+        .absolute()
+        .size_0();
+
         div()
             .id("viewer")
             .track_focus(&self.focus)
+            .child(pinch)
             .size_full()
             .flex()
             .flex_col()

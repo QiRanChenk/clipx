@@ -1570,7 +1570,21 @@ impl Panel {
             })
             .child(icon_button(p, "pv-edit", "icons/edit.svg", None).on_click(cx.listener(|this, _, w, cx| this.open_editor(w, cx))))
             .child(icon_button(p, "pv-del", "icons/trash.svg", None).on_click(cx.listener(|this, _, _, cx| this.delete_selected(cx))));
-        pane = pane.border_l_1().border_color(p.border).child(body).child(meta).child(actions);
+        // Spreading two fingers over the preview opens the large viewer.
+        let weak = cx.entity().downgrade();
+        let pinch = canvas(
+            |bounds, _, _| bounds,
+            move |_, bounds, window, _| {
+                window.on_mouse_event(move |ev: &PinchEvent, phase, _window, cx| {
+                    if phase == DispatchPhase::Bubble && ev.delta > 0.02 && bounds.contains(&ev.position) && !app::viewer_active(cx) {
+                        let _ = weak.update(cx, |this, cx| this.open_viewer(cx));
+                    }
+                });
+            },
+        )
+        .absolute()
+        .size_full();
+        pane = pane.relative().border_l_1().border_color(p.border).child(pinch).child(body).child(meta).child(actions);
         pane
     }
 
