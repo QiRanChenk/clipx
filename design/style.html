@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<title>clipx · 组件样式方案 v1</title>
+<link rel="stylesheet" href="base.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="i-text" viewBox="0 0 24 24"><path d="M4 7V5h16v2M9 19h6M12 5v14"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></symbol>
+    <symbol id="i-rich" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h13"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+    <symbol id="i-paste" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 11h6M9 15h4"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 5h16l-6 8v6l-4-2v-4z"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
+  </defs>
+</svg>
+
+<div class="page">
+  <div class="page-head">
+    <div>
+      <h1>clipx · 组件样式方案 v1</h1>
+      <p>原生 gpui 渲染的视觉参考稿。所有数值对应 gpui-component Theme token，开发时 1:1 迁移。</p>
+    </div>
+    <div class="seg" id="themeSeg">
+      <span class="on" data-t="light">浅色</span>
+      <span data-t="dark">深色</span>
+    </div>
+  </div>
+
+  <!-- ===== 整体效果 ===== -->
+  <section>
+    <h2>0. 整体效果（主面板）</h2>
+    <div class="desc">780×500，圆角 12，左列表 360 + 右预览。屏幕居中偏上 1/3，失焦关闭。上方浅色、下方深色。</div>
+    <div class="stack" id="panelStages"></div>
+    <div class="spec"><span>搜索栏 48</span><span>工具条 40</span><span>列表项 48</span><span>底栏 32</span><span>窗口内边距 6</span></div>
+  </section>
+
+  <!-- ===== Tokens ===== -->
+  <section>
+    <h2>1. 颜色</h2>
+    <div class="desc">中性灰为主 + 单一强调色（靛蓝）。收藏星标用琥珀色。类型色只出现在 28px 类型图块里，不扩散。</div>
+    <div class="swatches" id="swatches"></div>
+    <div class="desc" style="margin-top:16px">类型色</div>
+    <div class="row">
+      <div class="tile text"><svg class="icon"><use href="#i-text"/></svg></div><span class="note">文本</span>
+      <div class="tile link"><svg class="icon"><use href="#i-link"/></svg></div><span class="note">链接</span>
+      <div class="tile image"><svg class="icon"><use href="#i-image"/></svg></div><span class="note">图片</span>
+      <div class="tile file"><svg class="icon"><use href="#i-file"/></svg></div><span class="note">文件</span>
+      <div class="tile rich"><svg class="icon"><use href="#i-rich"/></svg></div><span class="note">富文本</span>
+      <div class="tile code"><svg class="icon"><use href="#i-code"/></svg></div><span class="note">代码（自动识别）</span>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. 字体 / 尺寸 / 圆角 / 阴影</h2>
+    <div class="desc">字体全部用系统字体：macOS SF Pro + 苹方，Windows Segoe UI Variable + 微软雅黑。等宽字体：SF Mono / Cascadia Mono。</div>
+    <div class="grid" style="grid-template-columns: 1.4fr 1fr;">
+      <div class="card">
+        <h3>字号</h3>
+        <div class="type-row"><div class="meta">heading 18/26 · 600</div><div style="font-size:18px;line-height:26px;font-weight:600">设置</div></div>
+        <div class="type-row"><div class="meta">title 15/22 · 600</div><div style="font-size:15px;line-height:22px;font-weight:600">清空全部历史？</div></div>
+        <div class="type-row"><div class="meta">search 15/22 · 400</div><div style="font-size:15px;line-height:22px;color:var(--text-3)">搜索剪贴板历史…</div></div>
+        <div class="type-row"><div class="meta">body 13/20 · 400（默认）</div><div>复制的内容 Clipboard content 12345</div></div>
+        <div class="type-row"><div class="meta">small 12/18 · 400/500</div><div style="font-size:12px">筛选 chip、次要按钮</div></div>
+        <div class="type-row"><div class="meta">caption 11/16 · 400</div><div style="font-size:11px;color:var(--text-3)">Safari · 3 分钟前 · 1.2 KB</div></div>
+        <div class="type-row"><div class="meta">mono 12/19</div><div style="font-family:var(--mono);font-size:12px">cargo build --release</div></div>
+      </div>
+      <div class="stack">
+        <div class="card">
+          <h3>间距（4 基准）</h3>
+          <div class="stack" style="gap:6px">
+            <div class="space-bar"><i style="width:4px"></i>4</div>
+            <div class="space-bar"><i style="width:6px"></i>6 · 窗口内边距</div>
+            <div class="space-bar"><i style="width:8px"></i>8 · 组件内</div>
+            <div class="space-bar"><i style="width:12px"></i>12 · 区块内</div>
+            <div class="space-bar"><i style="width:16px"></i>16 · 预览区内边距</div>
+            <div class="space-bar"><i style="width:24px"></i>24 · 设置区块间</div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>圆角</h3>
+          <div class="row" style="gap:14px">
+            <div class="stack" style="align-items:center;gap:4px"><div class="radius-demo" style="border-radius:12px"></div><span class="note">12 窗口</span></div>
+            <div class="stack" style="align-items:center;gap:4px"><div class="radius-demo" style="border-radius:10px"></div><span class="note">10 弹窗</span></div>
+            <div class="stack" style="align-items:center;gap:4px"><div class="radius-demo" style="border-radius:8px"></div><span class="note">8 列表项</span></div>
+            <div class="stack" style="align-items:center;gap:4px"><div class="radius-demo" style="border-radius:6px"></div><span class="note">6 控件</span></div>
+            <div class="stack" style="align-items:center;gap:4px"><div class="radius-demo" style="border-radius:4px"></div><span class="note">4 标签</span></div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>阴影</h3>
+          <div class="row" style="gap:20px;padding:6px">
+            <div style="width:90px;height:50px;border-radius:10px;background:var(--bg-elev);box-shadow:var(--shadow-panel)"></div><span class="note">panel：主窗口 / 对话框</span>
+            <div style="width:90px;height:50px;border-radius:8px;background:var(--bg-elev);box-shadow:var(--shadow-pop)"></div><span class="note">pop：菜单 / 提示</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Components ===== -->
+  <section>
+    <h2>3. 基础控件</h2>
+    <div class="desc">控件统一高 28（小号 24）。只有一种主按钮，危险操作单独用红色。</div>
+    <div class="grid" style="grid-template-columns: 1fr 1fr;">
+      <div class="card">
+        <h3>按钮</h3>
+        <div class="stack">
+          <div class="row">
+            <span class="btn primary"><svg class="icon sm"><use href="#i-paste"/></svg>粘贴</span>
+            <span class="btn secondary"><svg class="icon sm"><use href="#i-copy"/></svg>仅复制</span>
+            <span class="btn ghost">取消</span>
+            <span class="btn danger">清空</span>
+            <span class="btn danger-ghost"><svg class="icon sm"><use href="#i-trash"/></svg>删除</span>
+          </div>
+          <div class="row">
+            <span class="btn primary sm">保存</span>
+            <span class="btn secondary sm">导出</span>
+            <span class="btn ghost sm">重置</span>
+            <span class="btn secondary" disabled>禁用</span>
+          </div>
+          <div class="row">
+            <span class="icon-btn"><svg class="icon"><use href="#i-star"/></svg></span>
+            <span class="icon-btn on"><svg class="icon" style="fill:currentColor"><use href="#i-star"/></svg></span>
+            <span class="icon-btn"><svg class="icon"><use href="#i-edit"/></svg></span>
+            <span class="icon-btn"><svg class="icon"><use href="#i-trash"/></svg></span>
+            <span class="icon-btn"><svg class="icon"><use href="#i-gear"/></svg></span>
+            <span class="note">图标按钮 28×28，图标 16</span>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>输入</h3>
+        <div class="stack">
+          <div class="row"><input class="input" placeholder="收藏标题"><input class="input focus" value="常用地址"></div>
+          <div class="row">
+            <span class="select">保留 30 天<svg class="icon sm" style="color:var(--text-3)"><use href="#i-chev"/></svg></span>
+            <span class="hotkey-input"><span class="kbd">⌥</span><span class="kbd">Z</span></span>
+            <span class="hotkey-input recording">请按下组合键…</span>
+          </div>
+          <div class="row"><span class="toggle on"></span><span class="toggle"></span><span class="cb on"><svg class="icon sm" style="width:12px;height:12px;stroke-width:2.6"><use href="#i-check"/></svg></span><span class="cb"></span></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>标签页 / 筛选 / 标签 / 按键提示</h3>
+        <div class="stack">
+          <div class="row">
+            <div class="seg"><span class="on"><svg class="icon sm"><use href="#i-clock"/></svg>历史<span class="count">1,284</span></span><span><svg class="icon sm"><use href="#i-star"/></svg>收藏<span class="count">36</span></span></div>
+          </div>
+          <div class="row">
+            <span class="chip-f on">全部</span><span class="chip-f">文本</span><span class="chip-f">链接</span><span class="chip-f">图片</span><span class="chip-f">文件</span>
+            <span class="chip-f"><svg class="icon sm"><use href="#i-filter"/></svg>来源应用</span>
+          </div>
+          <div class="row">
+            <span class="tag accent">工作</span><span class="tag">地址</span><span class="tag">代码片段<span class="x">×</span></span>
+            <span class="kbd">⌘</span><span class="kbd">1</span><span class="kbd">↵</span><span class="kbd">⇧↵</span><span class="kbd">Tab</span><span class="kbd">Esc</span>
+          </div>
+          <div class="note">Windows 显示时 ⌘→Ctrl、⌥→Alt、⇧→Shift，自动替换。</div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>提示 / 菜单 / 确认框</h3>
+        <div class="row" style="align-items:flex-start;gap:20px">
+          <div class="stack" style="align-items:flex-start">
+            <span class="toast"><svg class="icon sm ok"><use href="#i-check"/></svg>已复制到剪贴板，请手动粘贴</span>
+            <span class="toast"><svg class="icon sm warn"><use href="#i-pause"/></svg>已暂停记录</span>
+            <div class="menu">
+              <div class="mi hl"><svg class="icon sm"><use href="#i-paste"/></svg>粘贴<span class="sc">↵</span></div>
+              <div class="mi"><svg class="icon sm"><use href="#i-text"/></svg>粘贴为纯文本<span class="sc">⇧↵</span></div>
+              <div class="mi"><svg class="icon sm"><use href="#i-copy"/></svg>仅复制<span class="sc">⌘C</span></div>
+              <div class="sep"></div>
+              <div class="mi"><svg class="icon sm"><use href="#i-star"/></svg>收藏<span class="sc">⌘D</span></div>
+              <div class="sep"></div>
+              <div class="mi danger"><svg class="icon sm"><use href="#i-trash"/></svg>删除<span class="sc">⌫</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="dialog" style="margin-top:16px;box-shadow:var(--shadow-pop)">
+          <h4>清空全部历史？</h4>
+          <p>将删除 1,284 条历史记录，收藏不受影响。此操作不可撤销。</p>
+          <div class="acts"><span class="btn secondary">取消</span><span class="btn danger">清空</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>4. 列表项（核心组件）</h2>
+    <div class="desc">高 48：第一行显示内容（单行截断），第二行显示来源应用 · 时间 · 大小。选中和悬停时右侧出现序号快捷键（⌘1–9）。</div>
+    <div class="grid" style="grid-template-columns: 1fr 1fr;">
+      <div class="card" style="padding:0">
+        <div class="group-head">今天 <span class="n">· 24</span></div>
+        <div class="list" id="listDemo"></div>
+      </div>
+      <div class="stack">
+        <div class="card" style="padding:0">
+          <div class="group-head">多选模式</div>
+          <div class="list">
+            <div class="item check sel"><span class="cb on"><svg class="icon sm" style="width:12px;height:12px;stroke-width:2.6"><use href="#i-check"/></svg></span><div class="tile text"><svg class="icon"><use href="#i-text"/></svg></div><div class="body"><div class="title">会议纪要：Q1 规划第三版</div><div class="meta">Notes · 1 小时前</div></div></div>
+            <div class="item check"><span class="cb"></span><div class="tile link"><svg class="icon"><use href="#i-link"/></svg></div><div class="body"><div class="title">https://docs.rs/gpui</div><div class="meta">Chrome · 2 小时前</div></div></div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid var(--border)"><span class="note" style="flex:1">已选 1 项</span><span class="btn sm secondary"><svg class="icon sm"><use href="#i-star"/></svg>收藏</span><span class="btn sm danger-ghost"><svg class="icon sm"><use href="#i-trash"/></svg>删除</span></div>
+        </div>
+        <div class="card" style="padding:0">
+          <div class="group-head"><svg class="icon sm"><use href="#i-folder"/></svg>收藏 · 分组：常用地址 <span class="n">· 3</span></div>
+          <div class="list">
+            <div class="item"><div class="tile text"><svg class="icon"><use href="#i-text"/></svg></div><div class="body"><div class="title">公司地址</div><div class="meta"><span class="tag" style="height:16px;font-size:10px">地址</span><span>上海市浦东新区…</span></div></div><div class="right"><span class="kbd idx">⌘1</span></div></div>
+          </div>
+          <div class="note" style="padding:0 14px 10px">有自定义标题时：第一行显示标题，第二行显示标签和内容摘要。</div>
+        </div>
+        <div class="card" style="padding:0">
+          <div class="empty">
+            <div class="big"><svg class="icon" style="width:20px;height:20px"><use href="#i-search"/></svg></div>
+            <b>没有找到 “kubernetes”</b>
+            <span>换个关键词，或者清除筛选条件</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>5. 设置行</h2>
+    <div class="desc">设置窗口是一个独立的普通窗口（640×520），左边导航，右边是分组卡片。</div>
+    <div class="set-group" style="max-width:560px">
+      <div class="set-row"><div class="l"><b>打开历史</b><span>全局快捷键</span></div><span class="hotkey-input"><span class="kbd">⌥</span><span class="kbd">Z</span></span></div>
+      <div class="set-row"><div class="l"><b>开机自启</b></div><span class="toggle on"></span></div>
+      <div class="set-row"><div class="l"><b>历史保留</b><span>收藏永不过期</span></div><span class="select">30 天<svg class="icon sm" style="color:var(--text-3)"><use href="#i-chev"/></svg></span></div>
+    </div>
+  </section>
+</div>
+
+<script>
+const sw = [
+  ['bg','窗口底'],['bg-elev','预览/卡片'],['bg-subtle','输入/chip'],['bg-hover','悬停'],['bg-selected','选中行'],['border','分隔线'],
+  ['text','主文字'],['text-2','次文字'],['text-3','提示文字'],['accent','强调'],['star','收藏星'],['danger','危险'],
+];
+function renderSwatches(){
+  const cs = getComputedStyle(document.documentElement);
+  document.getElementById('swatches').innerHTML = sw.map(([k,n]) =>
+    `<div class="sw"><div class="chip" style="background:var(--${k})"></div><div class="lbl"><b>${n}</b><span>--${k} ${cs.getPropertyValue('--'+k).trim()}</span></div></div>`).join('');
+}
+
+const items = [
+  {t:'text', title:'今天下午 3 点在 5 楼会议室讨论剪贴板工具的设计方案', app:'#34C759', appn:'微信', time:'刚刚', size:'26 字', sel:true, star:false},
+  {t:'link', title:'https://github.com/longbridge/gpui-component', app:'#4285F4', appn:'Chrome', time:'2 分钟前', size:'链接', star:true},
+  {t:'code', title:'fn main() { let app = Application::new(); app.run(|cx| { … }) }', mono:true, app:'#0066B8', appn:'VS Code', time:'5 分钟前', size:'3 行'},
+  {t:'image', title:'截图 1440 × 900', app:'#8E8E93', appn:'截图', time:'12 分钟前', size:'386 KB', thumb:true},
+  {t:'file', title:'设计稿-v3.fig, 需求文档.docx', app:'#1E90FF', appn:'访达', time:'20 分钟前', size:'2 个文件'},
+  {t:'rich', title:'季度报告：营收同比增长 32%，主要来自…', app:'#2B579A', appn:'Word', time:'1 小时前', size:'富文本'},
+];
+const icon = {text:'i-text',link:'i-link',image:'i-image',file:'i-file',rich:'i-rich',code:'i-code'};
+function itemHTML(it,i){
+  const tile = it.thumb
+    ? `<div class="tile thumb" style="background-image:linear-gradient(135deg,#7b8cff,#ffb38a)"></div>`
+    : `<div class="tile ${it.t}"><svg class="icon"><use href="#${icon[it.t]}"/></svg></div>`;
+  return `<div class="item ${it.sel?'sel':''}">${tile}<div class="body"><div class="title ${it.mono?'mono':''}">${it.title}</div>
+  <div class="meta"><span class="app" style="background:${it.app}"></span>${it.appn}<span class="dot">·</span>${it.time}<span class="dot">·</span>${it.size}</div></div>
+  <div class="right">${it.star?'<svg class="icon sm star" style="fill:currentColor"><use href="#i-star"/></svg>':''}<span class="kbd idx">⌘${i+1}</span></div></div>`;
+}
+document.getElementById('listDemo').innerHTML = items.map(itemHTML).join('');
+
+function panelHTML(){
+  return `<div class="panel">
+    <div class="search"><svg class="icon"><use href="#i-search"/></svg><input placeholder="搜索剪贴板历史…"><div class="seg"><span class="on">历史</span><span>收藏</span></div></div>
+    <div class="bar2"><span class="chip-f on">全部</span><span class="chip-f">文本</span><span class="chip-f">链接</span><span class="chip-f">图片</span><span class="chip-f">文件</span><span class="sp"></span><span class="icon-btn"><svg class="icon"><use href="#i-pause"/></svg></span><span class="icon-btn"><svg class="icon"><use href="#i-gear"/></svg></span></div>
+    <div class="main">
+      <div class="col-list"><div class="group-head">今天 <span class="n">· 24</span></div><div class="list" style="padding-top:0">${items.map(itemHTML).join('')}</div></div>
+      <div class="col-pv preview">
+        <div class="pv-body">今天下午 3 点在 5 楼会议室讨论剪贴板工具的设计方案</div>
+        <dl class="pv-meta"><dt>来源</dt><dd>微信</dd><dt>时间</dt><dd>2026-12-06 14:32:08</dd><dt>大小</dt><dd>26 字 · 78 B</dd></dl>
+        <div class="pv-actions"><span class="btn primary sm"><svg class="icon sm"><use href="#i-paste"/></svg>粘贴</span><span class="btn secondary sm"><svg class="icon sm"><use href="#i-copy"/></svg>仅复制</span><span style="flex:1"></span><span class="icon-btn"><svg class="icon"><use href="#i-star"/></svg></span><span class="icon-btn"><svg class="icon"><use href="#i-trash"/></svg></span></div>
+      </div>
+    </div>
+    <div class="footer"><span class="k"><span class="kbd">↑↓</span>选择</span><span class="k"><span class="kbd">↵</span>粘贴</span><span class="k"><span class="kbd">⇧↵</span>纯文本</span><span class="k"><span class="kbd">⌘D</span>收藏</span><span class="k"><span class="kbd">Tab</span>切换</span><span class="sp"></span><span class="k"><span class="kbd">Esc</span>关闭</span></div>
+  </div>`;
+}
+document.getElementById('panelStages').innerHTML =
+  `<div class="stage" data-theme="light">${panelHTML()}</div><div class="stage dark" data-theme="dark">${panelHTML()}</div>`;
+
+renderSwatches();
+document.querySelectorAll('#themeSeg span').forEach(s => s.onclick = () => {
+  document.querySelectorAll('#themeSeg span').forEach(x => x.classList.toggle('on', x===s));
+  document.documentElement.dataset.theme = s.dataset.t;
+  renderSwatches();
+});
+</script>
+</body>
+</html>
