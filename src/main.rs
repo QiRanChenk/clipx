@@ -26,7 +26,7 @@ fn main() {
     let cmd = if cmd.starts_with("test") { args[args.iter().position(|a| *a == cmd).unwrap()..].join(" ") } else { cmd };
     if cmd == "status" || cmd.starts_with("test") {
         // print the running instance's state (testing aid)
-        match std::net::TcpStream::connect(("127.0.0.1", 47_329)) {
+        match std::net::TcpStream::connect(("127.0.0.1", app::ipc_port())) {
             Ok(mut s) => {
                 use std::io::{Read, Write};
                 let _ = writeln!(s, "{cmd}");

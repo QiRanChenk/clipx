@@ -24,7 +24,12 @@ use crate::ui::panel::{COMPACT_W, EXPANDED_W, PANEL_H, Panel, Tab};
 use crate::ui::settings_view::SettingsView;
 use crate::ui::toast::Toast;
 
-const IPC_PORT: u16 = 47_329;
+const DEFAULT_IPC_PORT: u16 = 47_329;
+
+/// `CLIPX_IPC_PORT` lets a test instance run beside the installed app.
+pub fn ipc_port() -> u16 {
+    std::env::var("CLIPX_IPC_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(DEFAULT_IPC_PORT)
+}
 
 pub struct AppState {
     pub db: Db,
@@ -58,7 +63,7 @@ pub fn data_dir() -> PathBuf {
 
 /// If another instance is running, forward the command to it and return true.
 pub fn forward_to_running_instance(cmd: &str) -> bool {
-    match TcpStream::connect_timeout(&([127, 0, 0, 1], IPC_PORT).into(), Duration::from_millis(300)) {
+    match TcpStream::connect_timeout(&([127, 0, 0, 1], ipc_port()).into(), Duration::from_millis(300)) {
         Ok(mut s) => {
             let _ = writeln!(s, "{cmd}");
             true
@@ -68,7 +73,7 @@ pub fn forward_to_running_instance(cmd: &str) -> bool {
 }
 
 fn spawn_ipc(tx: async_channel::Sender<(String, TcpStream)>) {
-    let Ok(listener) = TcpListener::bind(("127.0.0.1", IPC_PORT)) else {
+    let Ok(listener) = TcpListener::bind(("127.0.0.1", ipc_port())) else {
         log::warn!("ipc port busy");
         return;
     };
@@ -240,7 +245,8 @@ pub fn init(cx: &mut App) -> anyhow::Result<()> {
                     let out = test_cmd(c, cx);
                     let _ = writeln!(stream, "{out}");
                 }
-                _ => open_panel(Tab::History, cx),
+                "history" | "" => open_panel(Tab::History, cx),
+                other => log::warn!("ignored ipc command: {other}"),
             });
         }
     })
@@ -882,7 +888,8 @@ fn test_cmd(c: &str, cx: &mut App) -> String {
                     }
                 }
                 Some("type") => {
-                    let text = rest_owned.trim_start_matches("type").trim_start().to_string();
+                    // `\s` = space, `\S` = full-width space (shell args lose plain spaces)
+                    let text = rest_owned.trim_start_matches("type").trim_start().replace("\\s", " ").replace("\\S", "\u{3000}");
                     for ch in text.chars() {
                         let k = Keystroke { modifiers: Modifiers::default(), key: ch.to_string(), key_char: Some(ch.to_string()) };
                         window.dispatch_keystroke(k, cx);

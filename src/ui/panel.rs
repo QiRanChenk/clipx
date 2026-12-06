@@ -127,6 +127,7 @@ pub struct Panel {
     search_task: Option<Task<()>>,
     total_history: i64,
     swallow_space: bool,
+    last_query: String,
     pub pinned: bool,
     drag_track: Option<(i64, bool, Point<Pixels>)>,
     _subs: Vec<Subscription>,
@@ -142,13 +143,20 @@ impl Panel {
         let mut subs = Vec::new();
         subs.push(cx.subscribe_in(&search, window, |this: &mut Self, input, ev: &InputEvent, window, cx| {
             if let InputEvent::Change = ev {
-                if std::mem::take(&mut this.swallow_space) {
-                    let v = input.read(cx).value();
-                    if !v.is_empty() && v.trim().is_empty() {
-                        input.update(cx, |s, cx| s.set_value("", window, cx));
-                        return;
+                let v = input.read(cx).value().to_string();
+                // A lone space typed into an empty box is the "toggle preview" key.
+                // Real key presses go through the input method first (and Chinese IMEs
+                // produce a full-width space), so handle it here rather than as a keystroke.
+                if this.last_query.is_empty() && (v == " " || v == "\u{3000}") {
+                    let already = std::mem::take(&mut this.swallow_space);
+                    input.update(cx, |s, cx| s.set_value("", window, cx));
+                    if !already {
+                        this.toggle_expanded(window, cx);
                     }
+                    return;
                 }
+                this.swallow_space = false;
+                this.last_query = v;
                 this.schedule_search(cx);
             }
         }));
@@ -197,6 +205,7 @@ impl Panel {
             search_task: None,
             total_history: 0,
             swallow_space: false,
+            last_query: String::new(),
             pinned: false,
             drag_track: None,
             _subs: subs,
@@ -230,6 +239,7 @@ impl Panel {
         self.types = TypeFilter::All;
         self.sugg_sel = None;
         self.search.update(cx, |s, cx| s.set_value("", window, cx));
+        self.last_query.clear();
         self.set_placeholder(window, cx);
         self.reload(cx);
         self.list.scroll_to(ListOffset::default());
@@ -362,6 +372,7 @@ impl Panel {
         }
         self.sugg_sel = None;
         self.search.update(cx, |s, cx| s.set_value("", window, cx));
+        self.last_query.clear();
         self.sel = 0;
         self.reload(cx);
     }
@@ -775,6 +786,7 @@ impl Panel {
                     cx.notify();
                 } else if !query_empty {
                     self.search.update(cx, |s, cx| s.set_value("", window, cx));
+        self.last_query.clear();
                 } else if !self.multi.is_empty() {
                     self.multi.clear();
                     cx.notify();
