@@ -440,6 +440,9 @@ impl Render for Viewer {
             move |_, _, window, _| {
                 window.on_mouse_event(move |ev: &PinchEvent, phase, window, cx| {
                     if phase == DispatchPhase::Bubble {
+                        if matches!(ev.phase, TouchPhase::Started) {
+                            log::info!("viewer pinch gesture started");
+                        }
                         let _ = weak.update(cx, |this, cx| {
                             if this.is_image() {
                                 this.zoom_by(1.0 + ev.delta, Some(ev.position), window);

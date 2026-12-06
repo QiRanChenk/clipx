@@ -686,7 +686,13 @@ pub fn open_viewer(id: i64, fav: bool, cx: &mut App) {
         let view = cx.new(|cx| crate::ui::viewer::Viewer::new(row.clone(), content.clone(), window, cx));
         cx.new(|cx| Root::new(view, window, cx))
     }) {
-        Ok(h) => cx.global_mut::<AppState>().viewer = Some(h.into()),
+        Ok(h) => {
+            cx.global_mut::<AppState>().viewer = Some(h.into());
+            // Trackpad gestures (pinch) are only delivered to the active app, and our
+            // panels are non-activating — so make clipx active while the viewer is up.
+            #[cfg(target_os = "macos")]
+            cx.activate(true);
+        }
         Err(e) => log::error!("open viewer: {e}"),
     }
     cx.global_mut::<AppState>().viewer_pending = false;
@@ -699,12 +705,21 @@ pub fn close_viewer(refocus: bool, cx: &mut App) {
     cx.defer(move |cx| {
         let _ = h.update(cx, |_, window, _| window.remove_window());
         if refocus {
-            if let Some((ph, weak)) = panel {
-                let _ = ph.update(cx, |_, window, cx| {
-                    window.activate_window();
-                    let _ = weak.update(cx, |p, cx| p.focus_search(window, cx));
+            // hand activation back to the user's app; the panel can stay key without it.
+            // Activation is asynchronous, so re-key the panel once it has settled.
+            platform::restore_foreground();
+            cx.spawn(async move |cx| {
+                cx.background_executor().timer(Duration::from_millis(150)).await;
+                cx.update(|cx| {
+                    if let Some((ph, weak)) = panel {
+                        let _ = ph.update(cx, |_, window, cx| {
+                            window.activate_window();
+                            let _ = weak.update(cx, |p, cx| p.focus_search(window, cx));
+                        });
+                    }
                 });
-            }
+            })
+            .detach();
         }
     });
 }
