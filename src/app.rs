@@ -260,6 +260,12 @@ pub fn init(cx: &mut App) -> anyhow::Result<()> {
 
     restore_pins(cx);
 
+    // macOS only lists an app under Privacy → Accessibility after it asks once;
+    // the prompt also adds clipx to that list so the user can just flip the switch.
+    if platform::needs_accessibility() && s.auto_paste && !platform::accessibility_trusted(false) {
+        platform::accessibility_trusted(true);
+    }
+
     if !s.onboarded || (platform::needs_accessibility() && !platform::accessibility_trusted(false) && s.auto_paste) {
         open_onboarding(cx);
     }
