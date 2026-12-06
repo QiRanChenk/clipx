@@ -48,6 +48,8 @@ pub struct AppState {
     captures_since_cleanup: u32,
     pub last_pin: Option<AnyWindowHandle>,
     pins: Vec<(i64, bool, AnyWindowHandle)>,
+    viewer: Option<AnyWindowHandle>,
+    viewer_pending: bool,
 }
 
 impl Global for AppState {}
@@ -188,6 +190,8 @@ pub fn init(cx: &mut App) -> anyhow::Result<()> {
         captures_since_cleanup: 0,
         last_pin: None,
         pins: Vec::new(),
+        viewer: None,
+        viewer_pending: false,
     });
 
     if s.launch_at_login {
@@ -550,6 +554,7 @@ pub fn open_panel(tab: Tab, cx: &mut App) {
 /// Close the panel. Deferred: this is often called from inside the panel's own
 /// event handlers, where the window is borrowed and can't be removed directly.
 pub fn close_panel(cx: &mut App) {
+    close_viewer(false, cx);
     if let Some((handle, _)) = cx.global_mut::<AppState>().panel.take() {
         cx.defer(move |cx| {
             let _ = handle.update(cx, |_, window, _| window.remove_window());
@@ -622,6 +627,100 @@ pub fn paste(id: i64, fav: bool, kind: Kind, opts: PasteOpts, cx: &mut App) {
             match platform::can_paste() {
                 Ok(()) => platform::simulate_paste(),
                 Err(b) => show_toast(b.message().into(), cx),
+            }
+        });
+    })
+    .detach();
+}
+
+// ---------------- large viewer ----------------
+
+pub fn viewer_active(cx: &App) -> bool {
+    let st = cx.global::<AppState>();
+    st.viewer.is_some() || st.viewer_pending
+}
+
+/// Open the large viewer (zoomable image / scrollable text) for an item.
+pub fn open_viewer(id: i64, fav: bool, cx: &mut App) {
+    close_viewer(false, cx);
+    let state = cx.global::<AppState>();
+    let Some(row) = state.db.row(id, fav) else { return };
+    if row.kind == Kind::Files {
+        return;
+    }
+    let Ok(content) = state.db.content(id, fav) else { return };
+    let panel = state.panel.clone();
+    let (display, sf) = panel
+        .as_ref()
+        .and_then(|(h, _)| h.update(cx, |_, w, cx| (w.display(cx), w.scale_factor())).ok())
+        .unwrap_or((None, 1.0));
+    let Some(display) = display.or_else(|| target_display(cx, PopupPosition::CursorScreen)) else { return };
+    let db = display.bounds();
+    let (dw, dh) = (f32::from(db.size.width), f32::from(db.size.height));
+    let (w, h) = if row.kind == Kind::Image {
+        let sf = sf.max(1.0);
+        let (nw, nh) = (row.width as f32 / sf, row.height as f32 / sf);
+        ((nw + 48.0).clamp(600.0, dw * 0.85), (nh + 48.0 + crate::ui::viewer::BAR_H).clamp(320.0, dh * 0.85))
+    } else {
+        (760f32.min(dw * 0.85), 600f32.min(dh * 0.85))
+    };
+    let bounds = place(display.as_ref(), w, h, ((dh - h) / 2.0 / dh).max(0.05));
+    let s = settings(cx);
+    // mark active before the window opens: the panel loses focus during open_window
+    cx.global_mut::<AppState>().viewer_pending = true;
+    let opts = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        titlebar: None,
+        focus: true,
+        show: true,
+        kind: WindowKind::PopUp,
+        is_movable: true,
+        is_resizable: false,
+        is_minimizable: false,
+        display_id: Some(display.id()),
+        window_background: background(s.blur),
+        app_id: Some("clipx".into()),
+        ..Default::default()
+    };
+    match cx.open_window(opts, |window, cx| {
+        let view = cx.new(|cx| crate::ui::viewer::Viewer::new(row.clone(), content.clone(), window, cx));
+        cx.new(|cx| Root::new(view, window, cx))
+    }) {
+        Ok(h) => cx.global_mut::<AppState>().viewer = Some(h.into()),
+        Err(e) => log::error!("open viewer: {e}"),
+    }
+    cx.global_mut::<AppState>().viewer_pending = false;
+}
+
+/// Close the viewer; with `refocus` keyboard focus goes back to the panel.
+pub fn close_viewer(refocus: bool, cx: &mut App) {
+    let Some(h) = cx.global_mut::<AppState>().viewer.take() else { return };
+    let panel = cx.global::<AppState>().panel.clone();
+    cx.defer(move |cx| {
+        let _ = h.update(cx, |_, window, _| window.remove_window());
+        if refocus {
+            if let Some((ph, weak)) = panel {
+                let _ = ph.update(cx, |_, window, cx| {
+                    window.activate_window();
+                    let _ = weak.update(cx, |p, cx| p.focus_search(window, cx));
+                });
+            }
+        }
+    });
+}
+
+/// The viewer lost focus. If it went back to the panel keep the panel;
+/// if the user clicked into another app, hide everything (unless pinned).
+pub fn viewer_lost_focus(cx: &mut App) {
+    close_viewer(false, cx);
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(Duration::from_millis(150)).await;
+        cx.update(|cx| {
+            let Some((ph, weak)) = cx.global::<AppState>().panel.clone() else { return };
+            let active = ph.update(cx, |_, w, _| w.is_window_active()).unwrap_or(false);
+            let pinned = weak.read_with(cx, |p, _| p.pinned).unwrap_or(false);
+            if !active && !pinned {
+                close_panel(cx);
             }
         });
     })
@@ -857,6 +956,7 @@ fn test_cmd(c: &str, cx: &mut App) -> String {
     let handle: Option<AnyWindowHandle> = match target {
         "test@pin" => cx.global::<AppState>().last_pin,
         "test@settings" => cx.global::<AppState>().settings_win,
+        "test@viewer" => cx.global::<AppState>().viewer,
         _ => cx.global::<AppState>().panel.clone().map(|(h, _)| h.into()),
     };
     let Some(handle) = handle else { return "no window".into() };
@@ -909,6 +1009,12 @@ fn test_cmd(c: &str, cx: &mut App) -> String {
                         );
                         window.dispatch_event(PlatformInput::MouseUp(MouseUpEvent { button, position: pos, modifiers, click_count: n }), cx);
                     }
+                    "ok".into()
+                }
+                Some("pinch") => {
+                    // pinch x y delta — e.g. 0.1 = zoom in 10%
+                    let ev = PinchEvent { position: point(px(num(1)), px(num(2))), delta: num(3), ..Default::default() };
+                    window.dispatch_event(PlatformInput::Pinch(ev), cx);
                     "ok".into()
                 }
                 Some("drag") => {

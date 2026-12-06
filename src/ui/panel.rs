@@ -162,7 +162,7 @@ impl Panel {
         }));
         subs.push(cx.observe_window_activation(window, |this, window, cx| {
             let testing = std::env::var_os("CLIPX_TEST").is_some();
-            if !window.is_window_active() && this.edit.is_none() && !this.pinned && !cx.has_active_drag() && !testing {
+            if !window.is_window_active() && this.edit.is_none() && !this.pinned && !cx.has_active_drag() && !testing && !app::viewer_active(cx) {
                 app::close_panel(cx);
             }
         }));
@@ -449,6 +449,15 @@ impl Panel {
         let (id, fav, kind) = (r.id, r.fav, r.kind);
         let opts = app::PasteOpts { copy_only: true, keep_open: self.pinned, ..Default::default() };
         cx.defer(move |cx| app::paste(id, fav, kind, opts, cx));
+    }
+
+    /// Open the large viewer (zoomable image / full text) for the selection.
+    fn open_viewer(&mut self, cx: &mut Context<Self>) {
+        let Some(r) = self.selected().cloned() else { return };
+        if r.kind == Kind::Files {
+            return;
+        }
+        cx.defer(move |cx| app::open_viewer(r.id, r.fav, cx));
     }
 
     /// Turn the selected item into a floating sticky note next to the panel.
@@ -895,6 +904,10 @@ impl Panel {
             }
             "t" if c => {
                 self.pin_selected(window, cx);
+                true
+            }
+            "y" if c => {
+                self.open_viewer(cx);
                 true
             }
             "e" if c => {
@@ -1444,6 +1457,7 @@ impl Panel {
             Kind::Image => {
                 let path = r.image.as_ref().map(|i| state.db.images_dir().join(i));
                 div()
+                    .id("pv-image")
                     .flex_1()
                     .m(px(14.))
                     .rounded(px(8.))
@@ -1452,6 +1466,12 @@ impl Panel {
                     .items_center()
                     .justify_center()
                     .overflow_hidden()
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, ev: &ClickEvent, _, cx| {
+                        if ev.click_count() >= 2 {
+                            this.open_viewer(cx);
+                        }
+                    }))
                     .children(path.map(|pth| img(pth).size_full().object_fit(ObjectFit::Contain)))
                     .into_any_element()
             }
@@ -1484,6 +1504,11 @@ impl Panel {
                     .flex_1()
                     .overflow_y_scroll()
                     .p(px(16.))
+                    .on_click(cx.listener(|this, ev: &ClickEvent, _, cx| {
+                        if ev.click_count() >= 2 {
+                            this.open_viewer(cx);
+                        }
+                    }))
                     .child(
                         div()
                             .text_size(px(if mono { 12. } else { 13. }))
@@ -1536,6 +1561,13 @@ impl Panel {
                 icon_button(p, "pv-star", star_icon, Some(if r.starred { p.star } else { p.text2 }))
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_favorite(cx))),
             )
+            .when(r.kind != Kind::Files, |d| {
+                d.child(
+                    icon_button(p, "pv-zoom", "icons/maximize.svg", None)
+                        .tooltip(|_, cx| cx.new(|_| TipView(format!("{} {}", tr!("放大查看", "Open large view"), shortcut("⌘Y")).into())).into())
+                        .on_click(cx.listener(|this, _, _, cx| this.open_viewer(cx))),
+                )
+            })
             .child(icon_button(p, "pv-edit", "icons/edit.svg", None).on_click(cx.listener(|this, _, w, cx| this.open_editor(w, cx))))
             .child(icon_button(p, "pv-del", "icons/trash.svg", None).on_click(cx.listener(|this, _, _, cx| this.delete_selected(cx))));
         pane = pane.border_l_1().border_color(p.border).child(body).child(meta).child(actions);
@@ -1710,6 +1742,13 @@ impl Panel {
                     .child(
                         menu_item(p, "m-edit", Some("icons/edit.svg"), tr!("编辑收藏", "Edit favorite"), Some(shortcut("⌘E")), false)
                             .on_click(cx.listener(move |this, _, w, cx| this.open_editor(w, cx))),
+                    )
+                    .child(
+                        menu_item(p, "m-view", Some("icons/maximize.svg"), tr!("放大查看", "Large view"), Some(shortcut("⌘Y")), false)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.overlay = Overlay::None;
+                                this.open_viewer(cx)
+                            })),
                     )
                     .child(
                         menu_item(p, "m-pin", Some("icons/pin.svg"), tr!("固定到桌面", "Pin to desktop"), Some(shortcut("⌘T")), false)

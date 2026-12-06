@@ -17,7 +17,7 @@ static ICONS: &[(&str, &[u8])] = icons![
     "filter.svg", "folder.svg", "gear.svg", "grip.svg", "image.svg", "info.svg", "key.svg", "link.svg",
     "lock.svg", "logo.svg", "monitor.svg", "palette.svg", "paste.svg", "pause.svg", "pen.svg", "play.svg",
     "plus.svg", "rich.svg", "search.svg", "shield.svg", "smile.svg", "star.svg", "star-fill.svg", "tag.svg",
-    "text.svg", "trash.svg", "x.svg", "pin.svg", "pin-fill.svg",
+    "text.svg", "trash.svg", "x.svg", "pin.svg", "pin-fill.svg", "zoom-in.svg", "zoom-out.svg", "download.svg", "maximize.svg",
 ];
 
 impl AssetSource for Assets {
