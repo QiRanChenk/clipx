@@ -2,9 +2,11 @@
 //! what to keep, encodes images, and hands a ready-to-insert `Capture` to the
 //! main thread. All database writes happen on the main thread.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::time::{Duration, Instant};
 
 use clipboard_rs::common::RustImage;
 use clipboard_rs::{
@@ -58,10 +60,19 @@ struct Handler {
 
 impl ClipboardHandler for Handler {
     fn on_clipboard_change(&mut self) {
-        if let Some(c) = self.read() {
+        if let Some(c) = guarded(|| self.read()) {
             let _ = self.tx.send_blocking(CaptureEvent::New(c));
         }
     }
+}
+
+/// Run one capture. A panic drops that single item (the panic hook has logged
+/// where it happened) instead of killing the watcher thread.
+fn guarded(read: impl FnOnce() -> Option<Capture>) -> Option<Capture> {
+    catch_unwind(AssertUnwindSafe(read)).unwrap_or_else(|_| {
+        log::error!("clipboard item skipped: reading it panicked");
+        None
+    })
 }
 
 impl Handler {
@@ -203,28 +214,34 @@ impl Handler {
     }
 }
 
+/// clipboard-rs normally returns plain paths, where `%` is an ordinary character.
+/// Only a `file://` URL is percent-encoded.
 fn normalize_file(f: &str) -> String {
     let f = f.trim();
-    let f = f.strip_prefix("file://").unwrap_or(f);
-    percent_decode(f)
+    match f.strip_prefix("file://") {
+        Some(url) => percent_decode(url),
+        None => f.to_string(),
+    }
 }
 
+/// Works on bytes: `%` may be followed by anything, including part of a multi-byte
+/// character. Malformed escapes are kept as they are.
 fn percent_decode(s: &str) -> String {
-    let bytes = s.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
-                out.push(v);
-                i += 3;
+    let hex = |b: u8| (b as char).to_digit(16).map(|d| d as u8);
+    let mut out = Vec::with_capacity(s.len());
+    let mut rest = s.as_bytes();
+    while let [b, tail @ ..] = rest {
+        if let (b'%', [h, l, after @ ..]) = (*b, tail) {
+            if let (Some(h), Some(l)) = (hex(*h), hex(*l)) {
+                out.push(h << 4 | l);
+                rest = after;
                 continue;
             }
         }
-        out.push(bytes[i]);
-        i += 1;
+        out.push(*b);
+        rest = tail;
     }
-    String::from_utf8_lossy(&out).to_string()
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// Fill in the source app (must run on the main thread on macOS, where
@@ -233,7 +250,7 @@ fn percent_decode(s: &str) -> String {
 pub fn attach_app(cap: &mut Capture, shared: &CaptureShared) -> bool {
     let Some(f) = crate::platform::frontmost_app() else { return true };
     if shared.settings.read().is_blocked(&f.key) {
-        log::info!("skipped clipboard from blocked app {}", f.key);
+        log::info!("skipped clipboard from blocked app");
         return false;
     }
     if f.key == shared.own_key {
@@ -246,30 +263,63 @@ pub fn attach_app(cap: &mut Capture, shared: &CaptureShared) -> bool {
     true
 }
 
+const RESTART_MIN: Duration = Duration::from_secs(1);
+const RESTART_MAX: Duration = Duration::from_secs(60);
+/// A watcher that ran this long was healthy, so the next restart is quick again.
+const HEALTHY_RUN: Duration = Duration::from_secs(300);
+
+fn restart_delay(previous: Option<Duration>, ran_for: Duration) -> Duration {
+    match previous {
+        Some(d) if ran_for < HEALTHY_RUN => (d * 2).min(RESTART_MAX),
+        _ => RESTART_MIN,
+    }
+}
+
+/// Keep `run` alive: whenever it returns or panics, wait (1 s doubling to 60 s) and
+/// start it again. `wait` returns false to stop.
+fn supervise(mut run: impl FnMut() -> Result<(), String>, mut wait: impl FnMut(Duration) -> bool) {
+    let mut delay = None;
+    loop {
+        let started = Instant::now();
+        let why = match catch_unwind(AssertUnwindSafe(&mut run)) {
+            Ok(Ok(())) => "stopped".to_string(),
+            Ok(Err(e)) => e,
+            Err(_) => "panicked".to_string(),
+        };
+        let d = restart_delay(delay, started.elapsed());
+        delay = Some(d);
+        log::error!("clipboard watcher ended ({why}); restarting in {} s", d.as_secs());
+        if !wait(d) {
+            return;
+        }
+    }
+}
+
+fn watch(shared: &Arc<CaptureShared>, tx: &async_channel::Sender<CaptureEvent>) -> Result<(), String> {
+    let ctx = ClipboardContext::new().map_err(|e| format!("context: {e}"))?;
+    #[cfg(target_os = "macos")]
+    let watcher = ClipboardWatcherContext::new_with_interval(Duration::from_millis(250));
+    #[cfg(not(target_os = "macos"))]
+    let watcher = ClipboardWatcherContext::new();
+    let mut watcher = watcher.map_err(|e| format!("watcher: {e}"))?;
+    watcher.add_handler(Handler { ctx, shared: shared.clone(), tx: tx.clone() });
+    log::info!("clipboard watcher started");
+    watcher.start_watch();
+    Ok(())
+}
+
 pub fn spawn_watcher(shared: Arc<CaptureShared>, tx: async_channel::Sender<CaptureEvent>) {
     std::thread::Builder::new()
         .name("clipboard-watcher".into())
         .spawn(move || {
-            let ctx = match ClipboardContext::new() {
-                Ok(c) => c,
-                Err(e) => {
-                    log::error!("clipboard context: {e}");
-                    return;
-                }
-            };
-            #[cfg(target_os = "macos")]
-            let watcher = ClipboardWatcherContext::new_with_interval(std::time::Duration::from_millis(250));
-            #[cfg(not(target_os = "macos"))]
-            let watcher = ClipboardWatcherContext::new();
-            let mut watcher = match watcher {
-                Ok(w) => w,
-                Err(e) => {
-                    log::error!("clipboard watcher: {e}");
-                    return;
-                }
-            };
-            watcher.add_handler(Handler { ctx, shared, tx });
-            watcher.start_watch();
+            supervise(
+                || watch(&shared, &tx),
+                |d| {
+                    std::thread::sleep(d);
+                    // closed: the app is shutting down
+                    !tx.is_closed()
+                },
+            )
         })
         .expect("spawn watcher");
 }
@@ -307,4 +357,87 @@ pub fn write_clipboard(shared: &CaptureShared, kind: Kind, content: &Content, pl
     ctx.set(items).map_err(|e| anyhow::anyhow!("{e}"))?;
     shared.ignore_until.store(crate::db::now_ms() + 600, Ordering::SeqCst);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(text: &str) -> Capture {
+        Capture {
+            kind: Kind::Text,
+            hash: text.into(),
+            text: text.into(),
+            html: None,
+            rtf: None,
+            image: None,
+            thumb: None,
+            width: 0,
+            height: 0,
+            size: 0,
+            app: None,
+        }
+    }
+
+    #[test]
+    fn plain_paths_keep_percent_signs() {
+        for p in ["/tmp/100%大图.png", "/tmp/50%折扣.txt", "/tmp/a%20b.txt", "/tmp/end%", "/tmp/end%4", "C:\\x\\50%大.txt"] {
+            assert_eq!(normalize_file(p), p);
+        }
+    }
+
+    #[test]
+    fn file_urls_are_decoded_without_panicking() {
+        assert_eq!(normalize_file("file:///tmp/a%20b.txt"), "/tmp/a b.txt");
+        assert_eq!(normalize_file("file:///tmp/%E5%A4%A7.png"), "/tmp/大.png");
+        assert_eq!(normalize_file("file:///tmp/50%25%E6%8A%98"), "/tmp/50%折");
+        // malformed escapes stay as they are
+        assert_eq!(normalize_file("file:///tmp/100%大图.png"), "/tmp/100%大图.png");
+        assert_eq!(normalize_file("file:///tmp/%a大"), "/tmp/%a大");
+        assert_eq!(normalize_file("file:///tmp/%+1%zz"), "/tmp/%+1%zz");
+        assert_eq!(percent_decode("%"), "%");
+        assert_eq!(percent_decode("a%4"), "a%4");
+        assert_eq!(percent_decode("%%41"), "%A");
+        // invalid UTF-8 becomes the replacement character
+        assert_eq!(percent_decode("a%FFb"), "a\u{fffd}b");
+        assert_eq!(percent_decode("%E5%A4"), "\u{fffd}");
+    }
+
+    #[test]
+    fn panic_skips_only_that_item() {
+        let got: Vec<_> = ["a", "bad", "c"]
+            .into_iter()
+            .filter_map(|t| {
+                guarded(|| {
+                    assert_ne!(t, "bad");
+                    Some(item(t))
+                })
+            })
+            .map(|c| c.text)
+            .collect();
+        assert_eq!(got, ["a", "c"]);
+    }
+
+    #[test]
+    fn watcher_restarts_with_backoff() {
+        let mut runs = 0;
+        let mut waits = Vec::new();
+        supervise(
+            || {
+                runs += 1;
+                match runs {
+                    1 => panic!("boom"),
+                    2 => Err("no clipboard".into()),
+                    _ => Ok(()),
+                }
+            },
+            |d| {
+                waits.push(d.as_secs());
+                waits.len() < 8
+            },
+        );
+        assert_eq!(waits, [1, 2, 4, 8, 16, 32, 60, 60]);
+        assert_eq!(runs, 8);
+        assert_eq!(restart_delay(Some(RESTART_MAX), HEALTHY_RUN), RESTART_MIN);
+    }
 }
