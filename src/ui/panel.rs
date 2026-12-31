@@ -274,6 +274,11 @@ impl Panel {
             apps: self.apps_filter.clone(),
             group: if self.tab == Tab::Favorites { self.group } else { GroupSel::All },
         };
+        // An open row menu belongs to one entry; new captures must not move it to another.
+        let menu_row = match self.overlay {
+            Overlay::RowMenu(ri, _) => self.rows.get(ri).map(|r| r.id),
+            _ => None,
+        };
         let rows = state.db.query(&q).unwrap_or_else(|e| {
             log::error!("query: {e}");
             vec![]
@@ -290,6 +295,15 @@ impl Panel {
         self.apps_sorted = apps.into_iter().filter(|a| a.count > 0).collect();
         self.rows = rows;
         self.multi.retain(|id| self.rows.iter().any(|r| r.id == *id));
+        if let Overlay::RowMenu(_, pos) = self.overlay {
+            match menu_row.and_then(|id| self.rows.iter().position(|r| r.id == id)) {
+                Some(ri) => {
+                    self.overlay = Overlay::RowMenu(ri, pos);
+                    self.sel = ri;
+                }
+                None => self.overlay = Overlay::None,
+            }
+        }
 
         // flat items with day headers (history) or result count (search)
         let mut items = Vec::with_capacity(self.rows.len() + 4);
@@ -1757,13 +1771,16 @@ impl Panel {
                         menu_item(p, "m-edit", Some("icons/edit.svg"), tr!("编辑收藏", "Edit favorite"), Some(shortcut("⌘E")), false)
                             .on_click(cx.listener(move |this, _, w, cx| this.open_editor(w, cx))),
                     )
-                    .child(
-                        menu_item(p, "m-view", Some("icons/maximize.svg"), tr!("放大查看", "Large view"), Some(shortcut("⌘Y")), false)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.overlay = Overlay::None;
-                                this.open_viewer(cx)
-                            })),
-                    )
+                    // files have no large view
+                    .when(r.kind != Kind::Files, |d| {
+                        d.child(
+                            menu_item(p, "m-view", Some("icons/maximize.svg"), tr!("放大查看", "Large view"), Some(shortcut("⌘Y")), false)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.overlay = Overlay::None;
+                                    this.open_viewer(cx)
+                                })),
+                        )
+                    })
                     .child(
                         menu_item(p, "m-pin", Some("icons/pin.svg"), tr!("固定到桌面", "Pin to desktop"), Some(shortcut("⌘T")), false)
                             .on_click(cx.listener(move |this, _, w, cx| this.pin_selected(w, cx))),
@@ -1801,25 +1818,26 @@ impl Panel {
                             })),
                     );
                 }
+                // greyed out at the ends of the bar, where there is nowhere to move
+                let shift = |item: &'static str, icon: &'static str, label: &'static str, dir: i32, can: bool| -> AnyElement {
+                    if !can {
+                        return menu_item_disabled(p, icon, label).into_any_element();
+                    }
+                    menu_item(p, item, Some(icon), label, None, false)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let _ = cx.global::<AppState>().db.shift_group(id, dir);
+                            this.overlay = Overlay::None;
+                            this.reload(cx);
+                        }))
+                        .into_any_element()
+                };
                 let menu = menu_container(p, 200.)
                     .child(menu_item(p, "gm-rename", Some("icons/edit.svg"), tr!("重命名", "Rename"), None, false).on_click(cx.listener(
                         move |this, _, w, cx| this.start_group_input(Some(id), w, cx),
                     )))
                     .child(colors)
-                    .child(menu_item(p, "gm-left", Some("icons/chev-left.svg"), tr!("左移", "Move left"), None, false).on_click(
-                        cx.listener(move |this, _, _, cx| {
-                            let _ = cx.global::<AppState>().db.shift_group(id, -1);
-                            this.overlay = Overlay::None;
-                            this.reload(cx);
-                        }),
-                    ))
-                    .child(menu_item(p, "gm-right", Some("icons/chev-right.svg"), tr!("右移", "Move right"), None, false).on_click(
-                        cx.listener(move |this, _, _, cx| {
-                            let _ = cx.global::<AppState>().db.shift_group(id, 1);
-                            this.overlay = Overlay::None;
-                            this.reload(cx);
-                        }),
-                    ))
+                    .child(shift("gm-left", "icons/chev-left.svg", tr!("左移", "Move left"), -1, self.groups.first().map(|g| g.id) != Some(id)))
+                    .child(shift("gm-right", "icons/chev-right.svg", tr!("右移", "Move right"), 1, self.groups.last().map(|g| g.id) != Some(id)))
                     .child(separator(p))
                     .child(menu_item(p, "gm-del", Some("icons/trash.svg"), tr!("删除分组…", "Delete group…"), None, true).on_click(
                         cx.listener(move |this, _, _, cx| {

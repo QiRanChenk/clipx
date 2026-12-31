@@ -259,8 +259,12 @@ pub fn separator(p: &Palette) -> Div {
     div().h(px(1.)).mx(px(6.)).my(px(4.)).bg(p.border)
 }
 
+/// Popup menus must occlude: otherwise pressing the mouse on an item also reaches
+/// whatever is underneath. For the click-away layer that means the menu closes on
+/// mouse-down, before the mouse-up that would complete the click.
 pub fn menu_container(p: &Palette, width: f32) -> Div {
     div()
+        .occlude()
         .w(px(width))
         .p(px(4.))
         .rounded(px(8.))
@@ -306,6 +310,21 @@ pub fn menu_item(
     d
 }
 
+/// A menu entry that can't be used right now: dimmed, no hover, no click.
+pub fn menu_item_disabled(p: &Palette, icon_path: &'static str, label: impl Into<SharedString>) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .h(px(28.))
+        .px(px(8.))
+        .text_size(px(13.))
+        .text_color(p.text)
+        .opacity(0.35)
+        .child(icon(icon_path, 14., p.text2))
+        .child(div().flex_1().child(label.into()))
+}
+
 pub fn mod_key() -> &'static str {
     if cfg!(target_os = "macos") { "⌘" } else { "Ctrl+" }
 }
@@ -315,5 +334,78 @@ pub fn shortcut(s: &str) -> SharedString {
         s.to_string().into()
     } else {
         s.replace('⌘', "Ctrl+").replace('⇧', "Shift+").replace('⌥', "Alt+").replace('⌫', "Del").replace('↵', "Enter").into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // no glob import of gpui: its `test` macro would shadow the standard one
+    use super::{menu_container, menu_item};
+    use crate::theme::Palette;
+    use gpui::{
+        Context, InteractiveElement, IntoElement, Modifiers, MouseButton, ParentElement, Render, StatefulInteractiveElement,
+        Styled, TestAppContext, Window, anchored, deferred, div, point, px,
+    };
+
+    /// Same layering as the panel's context menus: content, click-away layer, menu.
+    struct Host {
+        open: bool,
+        item_clicks: usize,
+        under_clicks: usize,
+    }
+
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let p = Palette::new(false, 0, false);
+            let mut root = div().size_full().relative().child(
+                div().id("under").absolute().inset_0().on_click(cx.listener(|this, _, _, _| this.under_clicks += 1)),
+            );
+            if self.open {
+                let menu = menu_container(&p, 200.).child(menu_item(&p, "item", None, "Item", None, false).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.item_clicks += 1;
+                        this.open = false;
+                        cx.notify();
+                    },
+                )));
+                root = root
+                    .child(div().absolute().inset_0().occlude().on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| {
+                            this.open = false;
+                            cx.notify();
+                        }),
+                    ))
+                    .child(deferred(anchored().position(point(px(50.), px(50.))).child(menu)));
+            }
+            root
+        }
+    }
+
+    #[gpui::test]
+    fn menu_click_survives_a_redraw_between_press_and_release(cx: &mut TestAppContext) {
+        let (host, cx) = cx.add_window_view(|_, _| Host { open: true, item_clicks: 0, under_clicks: 0 });
+        cx.run_until_parked();
+        let on_item = point(px(100.), px(69.));
+        cx.simulate_mouse_move(on_item, None, Modifiers::default());
+        cx.simulate_mouse_down(on_item, MouseButton::Left, Modifiers::default());
+        // a real press lasts several frames
+        cx.run_until_parked();
+        host.read_with(cx, |h, _| assert!(h.open, "pressing an item must not dismiss the menu"));
+        cx.simulate_mouse_up(on_item, MouseButton::Left, Modifiers::default());
+        cx.run_until_parked();
+        host.read_with(cx, |h, _| assert_eq!((h.open, h.item_clicks, h.under_clicks), (false, 1, 0)));
+    }
+
+    #[gpui::test]
+    fn click_outside_still_dismisses(cx: &mut TestAppContext) {
+        let (host, cx) = cx.add_window_view(|_, _| Host { open: true, item_clicks: 0, under_clicks: 0 });
+        cx.run_until_parked();
+        let outside = point(px(400.), px(300.));
+        cx.simulate_mouse_move(outside, None, Modifiers::default());
+        cx.simulate_mouse_down(outside, MouseButton::Left, Modifiers::default());
+        cx.run_until_parked();
+        cx.simulate_mouse_up(outside, MouseButton::Left, Modifiers::default());
+        host.read_with(cx, |h, _| assert_eq!((h.open, h.item_clicks), (false, 0)));
     }
 }
